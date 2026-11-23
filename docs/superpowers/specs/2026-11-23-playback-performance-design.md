@@ -48,7 +48,8 @@ Approach 1 was picked: approaches 2 and 3 cost more GPU time than live rendering
    1 Hz only while open. Pure window maths in `utils/perfStats.ts`. With the effect off it shows the video counters only.
 2. **Render per video frame.** While playing, a render happens when a new video frame arrives (or anything else marks the
    renderer dirty). Animated parameters alone trigger a render only after `ANIMATION_MIN_INTERVAL` (1/24 s) since the
-   last one, so low-fps video still gets moving noise. Renders/s becomes max(video fps, 24) instead of the display rate.
+   last one (checked on display frames, so about 20 Hz on 60 Hz), so low-fps video still gets moving noise. Renders/s
+   follow the video's rate instead of the display rate.
    Trade-off: noise and jitter now update at the video's rate rather than 60 Hz.
 3. **Trimmed mip chain.** The video texture's `TEXTURE_MAX_LEVEL` is limited to the levels the first pass's tent filter
    can reach for the current source and raster sizes; `generateMipmap` builds only those.

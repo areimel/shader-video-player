@@ -5,7 +5,7 @@ import type { FrameInput } from "./frameInput";
 import { GpuTimer } from "./gpuTimer";
 import { PassGraph } from "./passGraph";
 import type { Size } from "./passTypes";
-import { clampDelta, hasActiveAnimation, mediaPosition, shouldRender } from "./renderPolicy";
+import { clampDelta, hasActiveAnimation, mediaPosition, shouldLoop, shouldRender, type LoopState } from "./renderPolicy";
 import { VideoSource } from "./videoSource";
 
 export type { RunnableEffect };
@@ -16,8 +16,8 @@ export type RenderListener = (sample: RenderSample) => void;
 
 /**
  * Drives one effect on one canvas/input pair: dirty tracking, rAF scheduling, feedback resets and
- * rebuilding after a context loss. Rendering only happens when something changed, or while an
- * animated parameter is non-zero and the input is playing.
+ * rebuilding after a context loss. Rendering only happens when something changed, or, while an animated
+ * parameter is non-zero and the input is playing, when no render happened for ANIMATION_MIN_INTERVAL.
  */
 export class EffectRenderer {
   private readonly ctx: GlContext;
@@ -165,17 +165,19 @@ export class EffectRenderer {
     if (this.raf || this.disposed || !this.graph) return;
     this.raf = requestAnimationFrame(() => {
       this.raf = 0;
-      this.renderIfNeeded();
-      if (this.needsLoop()) this.schedule();
+      const state = this.loopState();
+      if (shouldRender(state)) this.renderNow();
+      if (shouldLoop(this.loopState())) this.schedule();
     });
   }
 
-  private needsLoop(): boolean {
-    return shouldRender({ dirty: this.dirty, playing: this.input.playing(), animating: hasActiveAnimation(this.effect.params, this.userValues) });
-  }
-
-  private renderIfNeeded(): void {
-    if (this.needsLoop()) this.renderNow();
+  private loopState(): LoopState {
+    return {
+      dirty: this.dirty,
+      playing: this.input.playing(),
+      animating: hasActiveAnimation(this.effect.params, this.userValues),
+      sinceLastRender: this.lastRender ? (performance.now() - this.lastRender) / 1000 : Infinity,
+    };
   }
 
   private renderNow(): void {

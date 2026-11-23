@@ -10,11 +10,32 @@ export interface LoopState {
   dirty: boolean;
   playing: boolean;
   animating: boolean;
+  /** Seconds since the last render (Infinity if none yet). */
+  sinceLastRender: number;
 }
 
-/** Render when something changed, or keep animating while the video plays. Paused + clean = idle. */
-export function shouldRender(s: LoopState): boolean {
+/** Animated parameters alone (no new video frame) render once this long has passed without a render while playing. */
+export const ANIMATION_MIN_INTERVAL = 1 / 24;
+
+/**
+ * No early-check tolerance on purpose: rAF ticks land on display frames, so on 60 Hz the floor fires at the first tick
+ * at or after 41.7 ms (50 ms, about 20 renders a second of animation alone). That stays past the frame interval of
+ * any video of 24 fps or more, so the floor only adds renders for slower video or a stalled stream. A tolerance
+ * would let a tick at 33 ms render just before a 24 fps frame arrives, doubling the renders.
+ */
+
+/** Keep the rAF loop alive: something is pending, or animation needs checking every frame while playing. */
+export function shouldLoop(s: LoopState): boolean {
   return s.dirty || (s.playing && s.animating);
+}
+
+/**
+ * Render when something changed (a new video frame marks dirty), or, while playing with an animated parameter,
+ * when no render happened for the animation interval. Paused + clean = idle.
+ */
+export function shouldRender(s: LoopState): boolean {
+  if (s.dirty) return true;
+  return s.playing && s.animating && s.sinceLastRender >= ANIMATION_MIN_INTERVAL;
 }
 
 /**

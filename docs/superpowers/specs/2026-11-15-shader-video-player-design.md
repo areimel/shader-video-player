@@ -43,7 +43,7 @@ Base: `babu-studios/babu-video-player` (MIT) copied whole at commit `1b33fd2`, c
 ```
 
 - **Bypass:** with the effect off the `<video>` is shown directly and the GL loop is stopped.
-- **Frame timing:** rVFC uploads the frame and marks dirty; rAF renders only when dirty or when an animated parameter is non-zero. Nothing runs while paused, except one render on seek, resize or parameter change.
+- **Frame timing:** rVFC uploads the frame and marks dirty; rAF renders only when dirty, or, while playing with a non-zero animated parameter, when no render happened for 1/24 s (renders per second follow the video's rate; animation alone renders at the first display frame after 1/24 s). Nothing runs while paused, except one render on seek, resize or parameter change.
 - **Colour:** the uploaded texture is gamma-encoded RGB. Signal passes stay gamma-encoded (the analog signal carries gamma-corrected voltages). Linearize afterwards, work in linear RGBA16F, encode for the display and dither in the last pass.
 - **Sizing:** the canvas backing store is sized in device pixels (`ResizeObserver` with `devicePixelContentBoxSize`). The phosphor mask is computed from `gl_FragCoord` in unwarped integer device pixels.
 - **Feedback buffers** are cleared on seek, source change and resize.
