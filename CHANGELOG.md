@@ -16,6 +16,8 @@
 - Export a video with the effect baked in (Ctrl+E)
 - Command line: `download`, `convert`, `export` with a progress bar and time left, and `update`
 - Help → Check for updates
+- Smoother playback with the effects on, most of all VHS: the picture renders once per video frame, not on every screen refresh
+- Performance stats (Shift+D): frame rate, dropped frames, GPU time and decode
 
 ## 0.3.0 - 2026-11-16
 - First public beta

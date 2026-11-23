@@ -1,6 +1,6 @@
 # Playback performance
 
-Date: 2026-11-23. Status: approved; measurements to be filled in (see Results).
+Date: 2026-11-23. Status: built; results below.
 
 ## Intent
 
@@ -63,7 +63,40 @@ decode cost from shader cost.
 
 ## Results
 
-To be filled in after the changes land.
+Measured 2026-11-23 on the Barcelo iGPU, native Wayland, window 1080×1854 (about 2.0 Mpx, comparable to 1080p
+fullscreen), default first preset of each effect, about 10 s into playback. GPU ms is the timer-query time of one
+render (pass chain only, not the video upload). "Dropped" is `getVideoPlaybackQuality` drops per second; drops are
+counted inside `totalVideoFrames`, so shown frames = video fps − dropped.
+
+| Effect | Clip | Before: renders/s, GPU ms, dropped/s | After: renders/s, GPU ms, dropped/s |
+|---|---|---|---|
+| CRT | AV1 live-action 25 fps (SW decode) | 24.9, 11.0, 1.0 | 22.5, 12.0, 2.1 |
+| CRT | AV1 cartoon 30 fps (SW) | 23.7, 10.5, 7.7 | 24.2, 11.0, 6.0 |
+| CRT | VP9 live-action 24 fps | 51.1, 5.2, 0.0 | 24.1, 6.1, 0.0 |
+| CRT | H.264 30 fps (remux) | 27.1, 7.8, 3.9 | 24.5, 10.8, 6.0 |
+| CRT | HEVC transcode 24 fps | 23.3, 13.6, 5.0 | 24.0, 6.5, 0.0 |
+| VHS | AV1 live-action 25 fps (SW) | 6.6, 44.2, 17.7 | 24.2, 10.6, 1.0 |
+| VHS | AV1 cartoon 30 fps (SW) | 13.6, 37.8, 16.3 | 24.2, 11.0, 5.8 |
+| VHS | VP9 live-action 24 fps | 18.0, 25.9, 4.3 | 17.5, 26.9, 7.3 |
+| VHS | H.264 30 fps (remux) | 7.7, 44.2, 22.5 | 22.7, 13.0, 9.1 |
+| VHS | HEVC transcode 24 fps | 6.5, 44.0, 17.4 | 16.5, 25.3, 7.1 |
+| Off | all five | — | 0 to 1 dropped/s, before and after |
+
+Single runs, so expect a few frames/s of noise. What they show:
+
+- **Decode is not the limit.** With the effect off nothing drops, including the software-decoded AV1.
+- **VHS was the worst case and improved most** (up to 22 dropped/s down to at most 9). Rendering per screen refresh
+  had saturated the GPU, which inflated every render's time.
+- **Still dropping on 30 fps clips and some VHS clips.** Chromium drops video frames when the compositor misses its
+  deadline, and the pass chain shares the iGPU with the compositor and the video decoder. The remaining fix is a
+  cheaper render, not a different pipeline.
+- The earlier X11 harness (`--disable-gpu-compositing`) reports software decode and slower renders; measure on
+  native Wayland.
+
+## Next steps (not built)
+
+Per-pass GPU timings to find the expensive VHS passes (tapeH's 33-tap loop with per-tap noise is the suspect), then
+either cheaper passes or a render-resolution setting for `main`, decided with the user against those numbers.
 
 ## Left to the builder
 

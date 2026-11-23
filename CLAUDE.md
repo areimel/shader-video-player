@@ -81,7 +81,7 @@ shared/                   types.ts (PlayerBridge IPC contract, library types), s
 renderer/
   App.tsx                 thin composition; keep it that way
   export.html export/main.ts   hidden export page (second Vite entry): offline render, frame pipeline
-  components/             Controls, VideoView, ShaderCanvas, SubtitleOverlay, QueuePanel, VcrOsd (transient OSD),
+  components/             Controls, VideoView, ShaderCanvas, SubtitleOverlay, QueuePanel, VcrOsd (transient OSD), PerfReadout (Shift+D stats),
                           JobHost (job panel), OpenUrlDialog, ExportDialog, ...
   components/common/      Button, Panel (+PanelHeader), Kbd, Segmented, Switch, Slider, Dropdown,
                           IconButton, Icon, Toast, iconGlyphs (12x12 pixel glyphs behind Icon),
@@ -98,17 +98,18 @@ renderer/
                           useAppCommands (command id → handler), useOsd (+ useOsdControls), useDismiss, useScreenshot,
                           useSubtitles, useEffectSettings, useEffectChain, useHomeMenu (rows,
                           cursor, actions), useHomePaint (layout → canvas), useLibrary, useJobs,
-                          useFeatureCommands, useOpenUrl, useConvert, useExport (+ featureTypes.ts: FeatureDeps), ...
+                          useFeatureCommands, useOpenUrl, useConvert, useExport, usePerfStats (+ featureTypes.ts: FeatureDeps), ...
   utils/                  queue (reducer), osd (OSD reducer and text formatting), effectSettings (reducer), effectStorage, cueText, step,
                           changelog, credits (bundled CHANGELOG.md and THIRD_PARTY_NOTICES.md headings), dropItems,
-                          jobs, urlInput, exportRequest, exportSettings, pendingStart
+                          jobs, urlInput, exportRequest, exportSettings, pendingStart, perfStats (readout window maths), codecMime
   utils/home/             types (the 40x30-cell contract), model, libraryRows, layout, layoutRows,
                           state (reducer, keyToAction), hit, pointer, text, frame, effectValues (homeValues)
   shader/gl/              context, program, shaderError, target, quad, includes, commonChunks,
                           passTypes, passPlan (pure), passGraph, videoSource, renderPolicy (pure),
                           frameInput (the FrameInput contract), videoInput (<video>), canvasInput (2D canvas),
                           inputClock (pure), effectRenderer, effectUniforms and effectPipeline (setup shared by the
-                          live and offline renderers), bufferInput, offlineRenderer (export frames)
+                          live and offline renderers), bufferInput, offlineRenderer (export frames),
+                          gpuTimer (timer queries for the readout), mipLevels (video mip count ↔ resample.glsl)
   shader/glsl/common/     color, yiq, noise, gaussian, sampling, blur, resample, subcarrier,
                           composite-encode, composite-decode  (#include "name"; pure, no p_/d_ names)
   shader/effects/         types.ts, params.ts (generic helpers), registry.ts
@@ -269,7 +270,8 @@ A new effect can reuse `glsl/common/` (subcarrier, composite encode/decode, blur
 - VHS dropouts are seeded per render, so a replayed frame does not get the same dropouts.
 - VHS with the TV stage off still renders about 20 times a second on its own while the hidden tube "Static noise" parameter is non-zero (it is `animated`), even for a still frame in playback.
 - Not yet exercised interactively: slider dragging, drag-and-drop, file dialogs, fullscreen, context-loss recovery, the installed `.deb`.
-- Not measured: 4K frame time, whether hardware video decode engages (`chrome://gpu`).
+- Not measured: 4K frame time. Measured at about 2 Mpx on the Barcelo iGPU (Shift+D readout, `docs/superpowers/specs/2026-11-23-playback-performance-design.md`): effect off drops nothing; with an effect, 30 fps clips and some VHS clips still drop frames because the pass chain competes with the compositor on the iGPU. VA-API decode engages for H.264/VP9/HEVC on Wayland; AV1 decodes in software there.
+- Measure performance on native Wayland: the X11 harness (`--disable-gpu-compositing`) reports software decode and slower renders.
 - The horizontal filter in `beam.glsl` does not widen when the raster is minified (windows narrower than the raster width may alias).
 - Phosphor persistence treats a re-render of the same paused frame as a new frame.
 - A `.mkv` with WebM codecs plays natively but is served as `application/octet-stream` (`mimeForPath`); Chromium sniffs it. Matroska with H.264/HEVC still goes through ffmpeg.
