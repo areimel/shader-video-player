@@ -1,5 +1,6 @@
 // Area-filtered downsampling of a larger texture (e.g. the video) into a smaller raster. The source needs
-// mipmaps: set `mipmapInputs` on the pass that reads it.
+// mipmaps: set `mipmapInputs` on the pass that reads it. Only the levels this LOD can reach are built:
+// `mipLevelsNeeded` (shader/gl/mipLevels.ts) mirrors the LOD choice in areaSample below; change them together.
 const int RESAMPLE_TAPS = 4;
 
 // Tent-filtered tap grid over `extent` (source uv, half-width of the tent) around `uv`.

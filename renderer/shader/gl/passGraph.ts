@@ -8,6 +8,7 @@ import type { PassSpec, Size } from "./passTypes";
 import { ShaderProgram, type UniformValue } from "./program";
 import { FullscreenTriangle } from "./quad";
 import { PingPong, createTarget, disposeTarget, resizeTarget, type RenderTarget, type TargetOptions } from "./target";
+import { mipLevelsNeeded } from "./mipLevels";
 import type { VideoSource } from "./videoSource";
 
 export type { PassSpec, SizeEnv, Size, SourceRef } from "./passTypes";
@@ -137,11 +138,24 @@ export class PassGraph {
       else resizeTarget(this.gl, r.output, width, height);
     });
 
+    this.video.setMaxMipLevel(this.videoMipLevels());
+
     const key = this.runtimes.map((r) => (r.enabled ? "1" : "0")).join("");
     if (key !== this.inputsKey) {
       this.inputs = resolveInputs(this.runtimes.map((r) => r.spec), this.runtimes.map((r) => r.enabled));
       this.inputsKey = key;
     }
+  }
+
+  /** Deepest mip level any enabled pass that samples the video with mipmaps can reach. */
+  private videoMipLevels(): number {
+    let levels = 0;
+    this.runtimes.forEach((r, index) => {
+      if (!r.enabled || r.spec.mipmapInputs !== true) return;
+      if (!Object.values(r.spec.inputs).includes("video")) return;
+      levels = Math.max(levels, mipLevelsNeeded(this.videoSize, index === this.runtimes.length - 1 ? this.viewport : r.size));
+    });
+    return levels;
   }
 
   private freeOutput(r: PassRuntime): void {
