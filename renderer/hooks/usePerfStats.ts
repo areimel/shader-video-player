@@ -52,7 +52,8 @@ export function usePerfStats({ active, videoRef, plan, effectOn }: Options): { o
     let prev: QualitySnapshot | null = null;
     let decode: string | null = null;
     let cancelled = false;
-    const transcoded = plan.mode === "transcode";
+    // A remux only rewraps the stream: the browser still decodes the source codec, ffmpeg decodes nothing.
+    const transcoded = plan.mode === "transcode" && !plan.remuxOnly;
     const contentType = transcoded ? TRANSCODE_CONTENT_TYPE : contentTypeFor(plan.info.videoCodec, plan.mime);
     void decodeVerdict(contentType, plan).then((d) => { decode = d; });
 

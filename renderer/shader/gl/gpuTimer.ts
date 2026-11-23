@@ -39,11 +39,12 @@ export class GpuTimer {
   poll(): number[] {
     const out: number[] = [];
     const { gl } = this;
+    // Reading the flag clears it: read once, so every query finished in a disjoint span is dropped, not just the first.
+    const disjoint = gl.getParameter(this.ext.GPU_DISJOINT_EXT) as boolean;
     while (this.pending.length) {
       const q = this.pending[0];
       if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
       this.pending.shift();
-      const disjoint = gl.getParameter(this.ext.GPU_DISJOINT_EXT) as boolean;
       if (!disjoint) out.push((gl.getQueryParameter(q, gl.QUERY_RESULT) as number) / 1e6);
       gl.deleteQuery(q);
     }
