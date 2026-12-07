@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampDelta, hasActiveAnimation, mediaPosition, shouldRender } from "../../renderer/shader/gl/renderPolicy";
+import { ANIMATION_MIN_INTERVAL, clampDelta, hasActiveAnimation, mediaPosition, shouldLoop, shouldRender } from "../../renderer/shader/gl/renderPolicy";
 import { formatShaderError } from "../../renderer/shader/gl/shaderError";
 
 describe("render policy", () => {
@@ -11,11 +11,37 @@ describe("render policy", () => {
     expect(hasActiveAnimation(params, { gain: 1 })).toBe(false);
   });
 
-  it("renders when dirty, or when animating while playing, never when idle", () => {
-    expect(shouldRender({ dirty: true, playing: false, animating: false })).toBe(true);
-    expect(shouldRender({ dirty: false, playing: true, animating: true })).toBe(true);
-    expect(shouldRender({ dirty: false, playing: false, animating: true })).toBe(false);
-    expect(shouldRender({ dirty: false, playing: true, animating: false })).toBe(false);
+  const base = { dirty: false, playing: true, animating: true, sinceLastRender: 0 };
+
+  it("renders when dirty regardless of the interval", () => {
+    expect(shouldRender({ ...base, dirty: true, playing: false, animating: false })).toBe(true);
+    expect(shouldRender({ ...base, dirty: true })).toBe(true);
+  });
+
+  it("renders animation alone only after the minimum interval", () => {
+    expect(shouldRender({ ...base, sinceLastRender: 0.016 })).toBe(false);
+    expect(shouldRender({ ...base, sinceLastRender: 0.033 })).toBe(false); // 30 fps video frames come sooner
+    expect(shouldRender({ ...base, sinceLastRender: ANIMATION_MIN_INTERVAL })).toBe(true);
+    expect(shouldRender({ ...base, sinceLastRender: 0.05 })).toBe(true);
+    expect(shouldRender({ ...base, sinceLastRender: Infinity })).toBe(true);
+  });
+
+  it("never renders on animation alone before the interval (a 33 ms tick must wait for a 24 fps frame)", () => {
+    expect(shouldRender({ ...base, sinceLastRender: 1 / 30 })).toBe(false);
+    expect(shouldRender({ ...base, sinceLastRender: ANIMATION_MIN_INTERVAL - 0.001 })).toBe(false);
+    expect(shouldRender({ ...base, sinceLastRender: 0.05 })).toBe(true);
+  });
+
+  it("never renders when paused or not animating and clean", () => {
+    expect(shouldRender({ ...base, playing: false, sinceLastRender: 10 })).toBe(false);
+    expect(shouldRender({ ...base, animating: false, sinceLastRender: 10 })).toBe(false);
+  });
+
+  it("loops while dirty, or playing with animation; idles otherwise", () => {
+    expect(shouldLoop({ ...base, dirty: true, playing: false, animating: false })).toBe(true);
+    expect(shouldLoop(base)).toBe(true);
+    expect(shouldLoop({ ...base, playing: false })).toBe(false);
+    expect(shouldLoop({ ...base, animating: false })).toBe(false);
   });
 
   it("clamps the frame delta", () => {

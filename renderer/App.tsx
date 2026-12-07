@@ -35,6 +35,8 @@ export function App() {
   const panels = usePanels();
   const [remaining, toggleRemaining] = useShowRemaining();
   const [helpOpen, setHelpOpen] = useState(false);
+  const [perfOpen, setPerfOpen] = useState(false);
+  const togglePerf = useCallback(() => setPerfOpen((v) => !v), []);
   const toggleShortcuts = useCallback(() => setHelpOpen((v) => !v), []);
 
   const audio = plan?.audioOrdinal ?? 0;
@@ -51,7 +53,7 @@ export function App() {
   const jobs = useJobs(push);
   const features = useFeatureCommands({ notify: push, plan, player, videoRef, fx, jobs });
   const { commands, goHome } = useAppCommands({
-    showOsd: osd.show, screenshot, toggleRemaining, toggleShortcuts, videoRef, plan, player, fs, fx, subs, queue, panels, notify: push, closeMedia: close, openDialog: () => void openDialog(),
+    showOsd: osd.show, screenshot, toggleRemaining, toggleShortcuts, togglePerf, videoRef, plan, player, fs, fx, subs, queue, panels, notify: push, closeMedia: close, openDialog: () => void openDialog(),
     addFolder: library.addFolder, feature: features.commands,
   });
   usePlayerShortcuts(true, commands);
@@ -94,7 +96,7 @@ export function App() {
           videoRef={videoRef} captureRef={captureRef} plan={plan} initialTime={initialTime} visible={visible} player={osdControls.player} fullscreen={fs}
           subs={subs} fx={fx} queue={osdControls.queue} osd={osd.state} panels={panels} notify={push} onHome={goHome} onSeekStep={(dir) => (dir < 0 ? commands.seekBack : commands.seekForward)?.()} onVideoError={onVideoError}
           onAudio={(o) => restartAt(player.time, o)} onPip={() => togglePip(videoRef.current, push)}
-          remaining={remaining} onToggleRemaining={toggleRemaining}
+          perf={perfOpen} remaining={remaining} onToggleRemaining={toggleRemaining}
         />
       ) : (
         <HomeScreen fx={fx} library={library.snapshot} handlers={homeHandlers} active={!helpOpen} notify={push} />

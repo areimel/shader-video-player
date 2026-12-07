@@ -32,6 +32,7 @@ interface Deps {
   screenshot: () => Promise<void>;
   toggleRemaining: () => void;
   toggleShortcuts: () => void;
+  togglePerf: () => void;
   showOsd: ShowOsd;
   notify: (kind: ToastKind, msg: string) => void;
   /** Open URL, convert and export handlers from useFeatureCommands. */
@@ -77,6 +78,7 @@ export function useAppCommands(d: Deps): { commands: CommandHandlers; goHome: ()
     }),
     toggleEffectsPanel: panels.toggleEffects,
     info: panels.toggleInfo,
+    togglePerf: d.togglePerf,
     pip: () => togglePip(videoRef.current, notify),
     loadSubtitle: () => void subs.pickFile(),
     close: goHome,

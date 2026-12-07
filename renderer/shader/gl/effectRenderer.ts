@@ -2,17 +2,22 @@ import { createGlContext, type GlContext } from "./context";
 import { createPipeline } from "./effectPipeline";
 import { effectUniforms, type RunnableEffect } from "./effectUniforms";
 import type { FrameInput } from "./frameInput";
+import { GpuTimer } from "./gpuTimer";
 import { PassGraph } from "./passGraph";
 import type { Size } from "./passTypes";
-import { clampDelta, hasActiveAnimation, mediaPosition, shouldRender } from "./renderPolicy";
+import { clampDelta, hasActiveAnimation, mediaPosition, shouldLoop, shouldRender, type LoopState } from "./renderPolicy";
 import { VideoSource } from "./videoSource";
 
 export type { RunnableEffect };
 
+/** One render's cost for the performance readout: CPU ms spent submitting, GPU ms of the latest finished query. */
+export interface RenderSample { cpuMs: number; gpuMs?: number }
+export type RenderListener = (sample: RenderSample) => void;
+
 /**
  * Drives one effect on one canvas/input pair: dirty tracking, rAF scheduling, feedback resets and
- * rebuilding after a context loss. Rendering only happens when something changed, or while an
- * animated parameter is non-zero and the input is playing.
+ * rebuilding after a context loss. Rendering only happens when something changed, or, while an animated
+ * parameter is non-zero and the input is playing, when no render happened for ANIMATION_MIN_INTERVAL.
  */
 export class EffectRenderer {
   private readonly ctx: GlContext;
@@ -26,6 +31,9 @@ export class EffectRenderer {
   private frame = 0;
   private lastRender = 0;
   private disposed = false;
+  private listener: RenderListener | null = null;
+  private gpuTimer: GpuTimer | null = null;
+  private gpuTimerTried = false;
   private readonly cleanups: Array<() => void> = [];
 
   constructor(
@@ -75,7 +83,20 @@ export class EffectRenderer {
     this.onError(e instanceof Error ? e : new Error(String(e)));
   }
 
+  /** Measures every render (CPU, and GPU where the driver has timer queries) while set; null stops all measuring. */
+  setRenderListener(fn: RenderListener | null): void {
+    this.listener = fn;
+    if (!fn) this.dropTimer();
+  }
+
+  private dropTimer(): void {
+    this.gpuTimer?.dispose();
+    this.gpuTimer = null;
+    this.gpuTimerTried = false;
+  }
+
   private teardown(): void {
+    this.dropTimer();
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.source?.dispose();
@@ -144,17 +165,19 @@ export class EffectRenderer {
     if (this.raf || this.disposed || !this.graph) return;
     this.raf = requestAnimationFrame(() => {
       this.raf = 0;
-      this.renderIfNeeded();
-      if (this.needsLoop()) this.schedule();
+      const state = this.loopState();
+      if (shouldRender(state)) this.renderNow();
+      if (shouldLoop(this.loopState())) this.schedule();
     });
   }
 
-  private needsLoop(): boolean {
-    return shouldRender({ dirty: this.dirty, playing: this.input.playing(), animating: hasActiveAnimation(this.effect.params, this.userValues) });
-  }
-
-  private renderIfNeeded(): void {
-    if (this.needsLoop()) this.renderNow();
+  private loopState(): LoopState {
+    return {
+      dirty: this.dirty,
+      playing: this.input.playing(),
+      animating: hasActiveAnimation(this.effect.params, this.userValues),
+      sinceLastRender: this.lastRender ? (performance.now() - this.lastRender) / 1000 : Infinity,
+    };
   }
 
   private renderNow(): void {
@@ -167,15 +190,26 @@ export class EffectRenderer {
     const delta = this.lastRender ? clampDelta((now - this.lastRender) / 1000) : 0;
     this.lastRender = now;
     this.dirty = false;
+    const listener = this.listener;
+    if (listener && !this.gpuTimerTried) {
+      this.gpuTimerTried = true;
+      this.gpuTimer = GpuTimer.create(this.ctx.gl);
+    }
+    const timer = listener ? this.gpuTimer : null;
+    const t0 = listener ? performance.now() : 0;
     try {
+      timer?.begin();
       graph.render(this.uniformValues, {
         time: mediaPosition(this.startOffset, this.input.time()),
         delta,
         frame: this.frame++,
         videoFrame: source.videoFrame,
       });
+      timer?.end();
     } catch (e) {
       this.fail(e);
+      return;
     }
+    if (listener) listener({ cpuMs: performance.now() - t0, gpuMs: timer?.poll().pop() });
   }
 }

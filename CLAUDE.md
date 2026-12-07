@@ -81,7 +81,7 @@ shared/                   types.ts (PlayerBridge IPC contract, library types), s
 renderer/
   App.tsx                 thin composition; keep it that way
   export.html export/main.ts   hidden export page (second Vite entry): offline render, frame pipeline
-  components/             Controls, VideoView, ShaderCanvas, SubtitleOverlay, QueuePanel, VcrOsd (transient OSD),
+  components/             Controls, VideoView, ShaderCanvas, SubtitleOverlay, QueuePanel, VcrOsd (transient OSD), PerfReadout (Shift+D stats),
                           JobHost (job panel), OpenUrlDialog, ExportDialog, ...
   components/common/      Button, Panel (+PanelHeader), Kbd, Segmented, Switch, Slider, Dropdown,
                           IconButton, Icon, Toast, iconGlyphs (12x12 pixel glyphs behind Icon),
@@ -98,17 +98,18 @@ renderer/
                           useAppCommands (command id → handler), useOsd (+ useOsdControls), useDismiss, useScreenshot,
                           useSubtitles, useEffectSettings, useEffectChain, useHomeMenu (rows,
                           cursor, actions), useHomePaint (layout → canvas), useLibrary, useJobs,
-                          useFeatureCommands, useOpenUrl, useConvert, useExport (+ featureTypes.ts: FeatureDeps), ...
+                          useFeatureCommands, useOpenUrl, useConvert, useExport, usePerfStats (+ featureTypes.ts: FeatureDeps), ...
   utils/                  queue (reducer), osd (OSD reducer and text formatting), effectSettings (reducer), effectStorage, cueText, step,
                           changelog, credits (bundled CHANGELOG.md and THIRD_PARTY_NOTICES.md headings), dropItems,
-                          jobs, urlInput, exportRequest, exportSettings, pendingStart
+                          jobs, urlInput, exportRequest, exportSettings, pendingStart, perfStats (readout window maths), codecMime
   utils/home/             types (the 40x30-cell contract), model, libraryRows, layout, layoutRows,
                           state (reducer, keyToAction), hit, pointer, text, frame, effectValues (homeValues)
   shader/gl/              context, program, shaderError, target, quad, includes, commonChunks,
                           passTypes, passPlan (pure), passGraph, videoSource, renderPolicy (pure),
                           frameInput (the FrameInput contract), videoInput (<video>), canvasInput (2D canvas),
                           inputClock (pure), effectRenderer, effectUniforms and effectPipeline (setup shared by the
-                          live and offline renderers), bufferInput, offlineRenderer (export frames)
+                          live and offline renderers), bufferInput, offlineRenderer (export frames),
+                          gpuTimer (timer queries for the readout), mipLevels (video mip count ↔ resample.glsl)
   shader/glsl/common/     color, yiq, noise, gaussian, sampling, blur, resample, subcarrier,
                           composite-encode, composite-decode  (#include "name"; pure, no p_/d_ names)
   shader/effects/         types.ts, params.ts (generic helpers), registry.ts
@@ -142,7 +143,7 @@ website/                  Astro 7 static site (CRT-TV), own package.json, pnpm-w
 
 - **Playback:** ffprobe every file. Native when Chromium can decode it (including `.mkv` with only WebM codecs, offered as `video/webm`: `isWebmCompatibleMkv`); otherwise ffmpeg remuxes or transcodes live into a growing fragmented MP4 served at `svp-media://stream/<id>` (2 s keyframes on transcodes, fragments of at most 1 s). Seeking or switching audio in that mode restarts ffmpeg (`restartStream`). Chromium reports a growing stream as unseekable, so `seek()` checks `video.seekable`, not `buffered`. A stream never starts in the last 3 s (`streamStartSec`): ffmpeg would write no complete fragment and Chromium fails to open it. Session and subtitle temp files live in `<tmp>/svp-media-cache/<pid>/`, so one instance's startup cleanup never deletes another's.
 - **Stream ranges:** Chromium re-requests the stream mid-playback with `Range: bytes=N-`; the answer must start at N (`streamHead` in `electron/media/streamRange.ts`): an open-ended 206 (`bytes N-<far>/*`) whose body stays open until ffmpeg is done, because Chromium takes the end of any body of unknown length as the end of the file. Ignoring the Range was the "may be corrupt" bug. `SVP_DEBUG_MEDIA=1` logs requests, Range headers and ffmpeg.
-- **Effect on:** the `<video>` stays in the DOM but hidden (`.video-hidden`, never `display:none`). `videoInput` wraps it as a `FrameInput`; `VideoSource` uploads frames from that input (on `requestVideoFrameCallback` for a video), `PassGraph` runs the effect's passes, the last pass draws to the canvas. `EffectRenderer` renders only when a frame, parameter or size changed, or while an `animated` parameter is non-zero during playback.
+- **Effect on:** the `<video>` stays in the DOM but hidden (`.video-hidden`, never `display:none`). `videoInput` wraps it as a `FrameInput`; `VideoSource` uploads frames from that input (on `requestVideoFrameCallback` for a video), `PassGraph` runs the effect's passes, the last pass draws to the canvas. `EffectRenderer` renders only when a frame, parameter or size changed; while an `animated` parameter is non-zero during playback it also renders when no frame came for 1/24 s (`ANIMATION_MIN_INTERVAL` in `renderPolicy.ts`), so renders per second follow the video's rate (animation alone: about 20 on a 60 Hz display), not the display rate.
 - **Effect off:** the plain `<video>` is shown, the canvas is unmounted and its WebGL context released.
 - **Home screen:** shown whenever no plan is open (`App.tsx`). `useHomeMenu` holds the model (rows from `utils/home/model.ts`, library rows from `libraryRows.ts`) and the cursor; `layout()` is pure and turns state into a draw list in logical units (320×240, 40×30 cells of 8 px, 2-cell inset). `useHomePaint` paints it with `painter.ts` onto the 640×480 2D canvas, which is the effect's input through `canvasInput` (`FrameInput`). The effect draws it; the 2D canvas itself is kept 1 px and invisible as the source.
 - **Home, effect off:** the 2D canvas is shown directly, pixelated, with no GL context. Paints still run: a minute timer for the clock, and one timeout set for the next marquee step or updates page turn (`layout()` reports it as `nextChange`), only while the window is visible and focused (`useHomePaint`, `utils/windowActivity.ts`).
@@ -267,9 +268,10 @@ A new effect can reuse `glsl/common/` (subcarrier, composite encode/decode, blur
 - VHS: not checked by a person: how wobble and tracking-band roll look in motion, and slider dragging.
 - VHS models NTSC only (no PAL/SECAM) and the picture only; audio is not degraded.
 - VHS dropouts are seeded per render, so a replayed frame does not get the same dropouts.
-- VHS with the TV stage off still renders at display rate while the hidden tube "Static noise" parameter is non-zero (it is `animated`).
+- VHS with the TV stage off still renders about 20 times a second on its own while the hidden tube "Static noise" parameter is non-zero (it is `animated`), even for a still frame in playback.
 - Not yet exercised interactively: slider dragging, drag-and-drop, file dialogs, fullscreen, context-loss recovery, the installed `.deb`.
-- Not measured: 4K frame time, whether hardware video decode engages (`chrome://gpu`).
+- Not measured: 4K frame time. Measured at about 2 Mpx on the Barcelo iGPU (Shift+D readout, `docs/superpowers/specs/2026-11-23-playback-performance-design.md`): effect off drops nothing; with an effect, 30 fps clips and some VHS clips still drop frames because the pass chain competes with the compositor on the iGPU. VA-API decode engages for H.264/VP9/HEVC on Wayland; AV1 decodes in software there.
+- Measure performance on native Wayland: the X11 harness (`--disable-gpu-compositing`) reports software decode and slower renders.
 - The horizontal filter in `beam.glsl` does not widen when the raster is minified (windows narrower than the raster width may alias).
 - Phosphor persistence treats a re-render of the same paused frame as a new frame.
 - A `.mkv` with WebM codecs plays natively but is served as `application/octet-stream` (`mimeForPath`); Chromium sniffs it. Matroska with H.264/HEVC still goes through ffmpeg.

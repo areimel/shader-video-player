@@ -15,6 +15,8 @@ export class VideoSource {
   private frameReady = false;
   private mipsStale = true;
   private mipFilter = false;
+  private maxLevel = 0;
+  private appliedLevel = -1;
   private unsubscribe: (() => void) | null = null;
   private failed = false;
 
@@ -91,13 +93,26 @@ export class VideoSource {
     return true;
   }
 
-  /** Binds to a texture unit; with `mips` the mip chain is (re)built when the frame changed. */
+  /** Highest mip level to build (see mipLevels.ts). A change makes the chain stale. */
+  setMaxMipLevel(level: number): void {
+    const l = Math.max(0, Math.floor(level));
+    if (l === this.maxLevel) return;
+    this.maxLevel = l;
+    this.mipsStale = true;
+  }
+
+  /** Binds to a texture unit; with `mips` the mip chain (levels 0..maxLevel) is (re)built when the frame changed. */
   bind(unit: number, mips: boolean): void {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
     this.setFilter(mips);
     if (mips && this.mipsStale && this.width > 0) { // nothing to build before the first frame
+      if (this.appliedLevel !== this.maxLevel) {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, this.maxLevel);
+        this.appliedLevel = this.maxLevel;
+      }
       gl.generateMipmap(gl.TEXTURE_2D);
       this.mipsStale = false;
     }

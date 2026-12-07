@@ -55,6 +55,7 @@ export const COMMANDS = [
 
   { id: "fullscreen", label: "Fullscreen", group: "View", keys: ["f"] },
   { id: "info", label: "Info", group: "View", keys: ["i"] },
+  { id: "togglePerf", label: "Performance stats", group: "View", keys: ["Shift+D"] },
   { id: "pip", label: "Picture in picture", group: "View" },
   { id: "shortcuts", label: "Keyboard shortcuts", group: "View", keys: ["?"] },
 ] as const satisfies readonly CommandSpec[];

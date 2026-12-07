@@ -1,5 +1,5 @@
 import { useEffect, useRef, type MutableRefObject, type RefObject } from "react";
-import { EffectRenderer } from "../shader/gl/effectRenderer";
+import { EffectRenderer, type RenderListener } from "../shader/gl/effectRenderer";
 import type { FrameInput } from "../shader/gl/frameInput";
 import type { EffectDefinition, ParamValues } from "../shader/effects/types";
 import { useLatest } from "./useLatest";
@@ -21,6 +21,8 @@ interface Options {
   onError: (e: Error) => void;
   /** Filled with the renderer's capture function while an effect is active, null otherwise. */
   captureRef?: MutableRefObject<(() => Promise<Blob>) | null>;
+  /** Performance readout hookup: receives every render's cost while set. */
+  onRender?: RenderListener | null;
 }
 
 function devicePixels(entry: ResizeObserverEntry): [number, number] {
@@ -31,11 +33,12 @@ function devicePixels(entry: ResizeObserverEntry): [number, number] {
 }
 
 /** Owns the EffectRenderer lifecycle for the canvas. Everything GL lives in the renderer; this only wires it to React. */
-export function useEffectChain({ canvasRef, makeInput, effect, values, sourceKey, startOffset, onError, captureRef }: Options): void {
+export function useEffectChain({ canvasRef, makeInput, effect, values, sourceKey, startOffset, onError, captureRef, onRender = null }: Options): void {
   const rendererRef = useRef<EffectRenderer | null>(null);
   const valuesRef = useLatest(values);
   const startOffsetRef = useLatest(startOffset);
   const onErrorRef = useLatest(onError);
+  const onRenderRef = useLatest(onRender);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -50,6 +53,7 @@ export function useEffectChain({ canvasRef, makeInput, effect, values, sourceKey
       return;
     }
     rendererRef.current = renderer;
+    renderer.setRenderListener(onRenderRef.current);
     if (captureRef) captureRef.current = () => renderer.capture();
     renderer.setValues(valuesRef.current);
     const observer = new ResizeObserver((entries) => {
@@ -67,4 +71,6 @@ export function useEffectChain({ canvasRef, makeInput, effect, values, sourceKey
   }, [canvasRef, makeInput, effect, sourceKey, captureRef]);
 
   useEffect(() => { rendererRef.current?.setValues(values); }, [values]);
+
+  useEffect(() => { rendererRef.current?.setRenderListener(onRender); }, [onRender]);
 }

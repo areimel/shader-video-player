@@ -7,9 +7,11 @@ import type { SubtitleState } from "../hooks/useSubtitles";
 import { videoInput } from "../shader/gl/videoInput";
 import type { PlaybackPlan, ToastKind } from "../types/player";
 import type { OsdState } from "../utils/osd";
+import { usePerfStats } from "../hooks/usePerfStats";
 import { Controls } from "./Controls";
 import { EndScreen } from "./EndScreen";
 import { InfoPanel } from "./InfoPanel";
+import { PerfReadout } from "./PerfReadout";
 import { ShaderCanvas } from "./ShaderCanvas";
 import { TopBar } from "./TopBar";
 import { VcrOsd } from "./VcrOsd";
@@ -34,6 +36,8 @@ interface Props {
   onHome: () => void;
   onSeekStep: (dir: -1 | 1) => void;
   notify: (kind: ToastKind, msg: string) => void;
+  /** Performance readout open (Shift+D). */
+  perf: boolean;
   remaining: boolean;
   onToggleRemaining: () => void;
   captureRef?: MutableRefObject<(() => Promise<Blob>) | null>;
@@ -43,6 +47,7 @@ interface Props {
 export function PlayerStage(p: Props) {
   const { plan, player, fullscreen: fs, fx, queue, panels, visible, videoRef } = p;
   const makeInput = useCallback(() => (videoRef.current ? videoInput(videoRef.current) : null), [videoRef]);
+  const perf = usePerfStats({ active: p.perf, videoRef, plan, effectOn: !!fx.effect });
   return (
     <>
       <VideoView
@@ -51,7 +56,7 @@ export function PlayerStage(p: Props) {
         onToggle={player.toggle} onFullscreen={fs.toggle} onError={p.onVideoError}
       />
       <ShaderCanvas
-        makeInput={makeInput} effect={fx.effect} values={fx.values} sourceKey={plan.url} startOffset={plan.startOffset} captureRef={p.captureRef}
+        makeInput={makeInput} effect={fx.effect} values={fx.values} sourceKey={plan.url} startOffset={plan.startOffset} captureRef={p.captureRef} onRender={perf.onRender}
         onToggle={player.toggle} onFullscreen={fs.toggle}
         onError={(e) => { fx.setEffect(null); p.notify("error", e.message.split("\n")[0]); console.error(e); }}
       />
@@ -67,6 +72,7 @@ export function PlayerStage(p: Props) {
         remaining={p.remaining} onToggleRemaining={p.onToggleRemaining}
       />
       <VcrOsd state={p.osd} time={player.time} chromeVisible={visible} />
+      {p.perf && <PerfReadout lines={perf.lines} />}
       {panels.showInfo && <InfoPanel plan={plan} onClose={panels.closeInfo} />}
       {panels.showEffects && <EffectsPanel fx={fx} onClose={panels.closeEffects} />}
     </>
