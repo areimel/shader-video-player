@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RenderListener } from "../shader/gl/effectRenderer";
+import type { PerfMetrics } from "../../shared/types";
 import type { PlaybackPlan } from "../types/player";
 import { TRANSCODE_CONTENT_TYPE, contentTypeFor } from "../utils/codecMime";
 import {
   formatPerfLines, qualityDelta, summarise, trimWindow,
-  type PerfView, type QualitySnapshot, type RenderSample,
+  type PerfLines, type PerfView, type QualitySnapshot, type RenderSample,
 } from "../utils/perfStats";
 
 interface Options {
@@ -17,6 +18,8 @@ interface Options {
 declare global {
   interface Window { __svpPerf?: PerfView | null }
 }
+
+const EMPTY_LINES: PerfLines = { head: [], detail: [] };
 
 function modeName(plan: PlaybackPlan): string {
   return plan.mode === "native" ? "native" : plan.remuxOnly ? "remux" : "transcode";
@@ -38,12 +41,13 @@ async function decodeVerdict(contentType: string | null, plan: PlaybackPlan): Pr
 }
 
 /**
- * Performance readout data. Idle unless `active`: no listener on the renderer, no timer. Render samples arrive through
- * `onRender` (null while idle or with the effect off); everything else is read once a second.
+ * Performance monitor data. Idle unless `active`: no listener on the renderer, no timer, no IPC. Render samples arrive
+ * through `onRender` (null while idle or with the effect off); everything else is read once a second, including the
+ * app's CPU and RAM from main (one request at a time; the answer shows on the next tick).
  */
-export function usePerfStats({ active, videoRef, plan, effectOn }: Options): { onRender: RenderListener | null; lines: string[] } {
+export function usePerfStats({ active, videoRef, plan, effectOn }: Options): { onRender: RenderListener | null; lines: PerfLines } {
   const samples = useRef<RenderSample[]>([]);
-  const [lines, setLines] = useState<string[]>([]);
+  const [lines, setLines] = useState<PerfLines>(EMPTY_LINES);
   const onRender = useCallback<RenderListener>((s) => { samples.current.push({ at: performance.now(), ...s }); }, []);
 
   useEffect(() => {
@@ -51,13 +55,25 @@ export function usePerfStats({ active, videoRef, plan, effectOn }: Options): { o
     samples.current = [];
     let prev: QualitySnapshot | null = null;
     let decode: string | null = null;
+    let app: PerfMetrics | null = null;
+    let asking = false;
     let cancelled = false;
     // A remux only rewraps the stream: the browser still decodes the source codec, ffmpeg decodes nothing.
     const transcoded = plan.mode === "transcode" && !plan.remuxOnly;
     const contentType = transcoded ? TRANSCODE_CONTENT_TYPE : contentTypeFor(plan.info.videoCodec, plan.mime);
     void decodeVerdict(contentType, plan).then((d) => { decode = d; });
 
+    const askMetrics = () => {
+      if (asking) return;
+      asking = true;
+      window.player.getPerfMetrics()
+        .then((m) => { if (!cancelled) app = m; })
+        .catch(() => { /* stays at the last answer */ })
+        .finally(() => { asking = false; });
+    };
+
     const poll = () => {
+      askMetrics();
       const video = videoRef.current;
       const now = performance.now();
       samples.current = trimWindow(samples.current, now);
@@ -75,6 +91,7 @@ export function usePerfStats({ active, videoRef, plan, effectOn }: Options): { o
         mode: modeName(plan),
         decode,
         ffmpegDecodes: transcoded,
+        app,
       };
       prev = cur;
       window.__svpPerf = view;

@@ -37,27 +37,40 @@ describe("qualityDelta", () => {
 });
 
 describe("formatPerfLines", () => {
-  const base: PerfView = { render: null, effectOn: false, video: null, canvas: null, mode: "native", decode: null, ffmpegDecodes: false };
-  it("shows video counters only with the effect off", () => {
+  const base: PerfView = { render: null, effectOn: false, video: null, canvas: null, mode: "native", decode: null, ffmpegDecodes: false, app: null };
+  it("shows placeholders and video counters only with the effect off", () => {
     const l = formatPerfLines(base);
-    expect(l[0]).toBe("EFFECT OFF");
-    expect(l.some((x) => x.startsWith("CPU"))).toBe(false);
+    expect(l.head).toEqual([["FPS", "--"], ["CPU", "--"], ["RAM", "--"]]);
+    expect(l.detail[0]).toBe("EFFECT OFF");
+    expect(l.detail.some((x) => x.startsWith("DRAW"))).toBe(false);
   });
-  it("shows render, GPU and the ffmpeg note", () => {
+  it("heads with FPS, app CPU and RAM", () => {
+    const l = formatPerfLines({
+      ...base, video: { presentedFps: 29.97, dropped: 0, droppedPerSec: 0 },
+      app: { cpuPercent: 34.4, ramMb: 411.6, gpuRamMb: 180.2 },
+    });
+    expect(l.head).toEqual([["FPS", "30.0"], ["CPU", "34%"], ["RAM", "412 MB"], ["GPU RAM", "180 MB"]]);
+  });
+  it("leaves out GPU RAM when there is no GPU process", () => {
+    const l = formatPerfLines({ ...base, app: { cpuPercent: 0, ramMb: 100, gpuRamMb: null } });
+    expect(l.head.some(([k]) => k.startsWith("GPU"))).toBe(false);
+  });
+  it("shows render, draw times and the ffmpeg note in the detail", () => {
     const l = formatPerfLines({
       ...base, effectOn: true, mode: "transcode", decode: "SW", canvas: "1920x1080", ffmpegDecodes: true,
       render: { rendersPerSec: 24, cpuMeanMs: 1.25, cpuP95Ms: 2, gpuMeanMs: 6.5 },
       video: { presentedFps: 24, dropped: 3, droppedPerSec: 0.5 },
-    });
+    }).detail;
     expect(l).toContain("RENDER 24.0/S");
-    expect(l).toContain("GPU 6.5 MS");
+    expect(l).toContain("DRAW 1.3 P95 2.0 MS");
+    expect(l).toContain("DRAW GPU 6.5 MS");
     expect(l).toContain("DROPPED 3 (0.5/S)");
     expect(l).toContain("MODE TRANSCODE");
     expect(l).toContain("FFMPEG DECODES SRC ON CPU");
   });
-  it("says GPU N/A when no timer exists", () => {
+  it("says DRAW GPU N/A when no timer exists", () => {
     const l = formatPerfLines({ ...base, effectOn: true, render: { rendersPerSec: 1, cpuMeanMs: 1, cpuP95Ms: 1 } });
-    expect(l).toContain("GPU N/A");
+    expect(l.detail).toContain("DRAW GPU N/A");
   });
 });
 

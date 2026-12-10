@@ -60,6 +60,7 @@ electron/                 main process
                                        folders (nesting rules), ids, metaParse, metaQueue (light ffprobe),
                                        watcher (fs.watch + debounce), state, libraryIpc, queueWindow
   devCapture.ts                        screenshot harness (dev only)
+  perfMetrics.ts perfIpc.ts            app CPU/RAM for the perf monitor: summariseMetrics (pure) over app.getAppMetrics, perf:metrics
   screenshot.ts pngName.ts             save-PNG dialog and IPC; validates the PNG and file name
   media/                               probe, formats, ffmpegArgs, session (transcode),
                                        subtitles, externalSubtitles, processes, binaries,
@@ -81,7 +82,7 @@ shared/                   types.ts (PlayerBridge IPC contract, library types), s
 renderer/
   App.tsx                 thin composition; keep it that way
   export.html export/main.ts   hidden export page (second Vite entry): offline render, frame pipeline
-  components/             Controls, VideoView, ShaderCanvas, SubtitleOverlay, QueuePanel, VcrOsd (transient OSD), PerfReadout (Shift+D stats),
+  components/             Controls, VideoView, ShaderCanvas, SubtitleOverlay, QueuePanel, VcrOsd (transient OSD), PerfReadout (perf monitor: control-bar button or Shift+D, top-left under the OSD status),
                           JobHost (job panel), OpenUrlDialog, ExportDialog, ...
   components/common/      Button, Panel (+PanelHeader), Kbd, Segmented, Switch, Slider, Dropdown,
                           IconButton, Icon, Toast, iconGlyphs (12x12 pixel glyphs behind Icon),
@@ -200,6 +201,7 @@ The renderer is sandboxed with context isolation and is treated as untrusted.
 - **Queue:** `openQueued` only accepts paths the main process handed out for the current user selection (`queue.ts`), committed after an item actually opens.
 - **Subtitles:** the renderer holds opaque ids; the main process approves files (picked, dropped, or siblings of the open video), checks extension and size, and converts with a forced demuxer.
 - **Library:** the renderer holds opaque ids only (item = 16 hex of sha1 of the realpath, folder = `f-` plus 8 hex). Folders are added only by the main-process folder dialog or by a real directory drop, and a dropped path is re-resolved and re-`stat`ed in main. `library:open` re-resolves the item's realpath, checks that it is inside a registered folder's realpath, is still a video and still has the same id. Queued siblings are realpaths.
+- **Perf metrics:** `perf:metrics` is read-only and takes no arguments; the renderer asks once a second only while the monitor is open.
 - **New IPC** goes `shared/types.ts` → `preload.ts` → `ipc.ts` and validates every argument in the main process.
 - **Download:** `download:start` takes the URL through `parseVideoUrl` (`download/url.ts`): http/https only, no credentials, local and private literal hosts refused.
 - **Convert and export:** `convert:start` and `export:start` act on the main-side current path, never on a renderer-supplied path. `job:open` and `job:reveal` use output paths held in main.

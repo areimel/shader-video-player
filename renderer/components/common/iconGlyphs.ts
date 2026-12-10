@@ -187,6 +187,19 @@ export const GLYPHS = {
     "X.....XX...X",
     "XXXX.XX.XXXX",
   ],
+  // Rising level bars on a baseline: the performance monitor.
+  perf: [
+    "..........XX",
+    "..........XX",
+    ".......XX.XX",
+    ".......XX.XX",
+    "....XX.XX.XX",
+    "....XX.XX.XX",
+    ".XX.XX.XX.XX",
+    ".XX.XX.XX.XX",
+    "............",
+    "XXXXXXXXXXXX",
+  ],
   skipNext,
   skipPrev: mirror(skipNext),
   queue: [
