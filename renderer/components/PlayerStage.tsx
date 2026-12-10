@@ -36,8 +36,9 @@ interface Props {
   onHome: () => void;
   onSeekStep: (dir: -1 | 1) => void;
   notify: (kind: ToastKind, msg: string) => void;
-  /** Performance readout open (Shift+D). */
+  /** Performance monitor open (control-bar button or Shift+D). */
   perf: boolean;
+  onTogglePerf: () => void;
   remaining: boolean;
   onToggleRemaining: () => void;
   captureRef?: MutableRefObject<(() => Promise<Blob>) | null>;
@@ -69,10 +70,11 @@ export function PlayerStage(p: Props) {
         plan={plan} player={player} visible={visible} fullscreen={fs.active} subs={p.subs}
         onAudio={p.onAudio} onFullscreen={fs.toggle} onPip={p.onPip}
         onInfo={panels.toggleInfo} effectsActive={!!fx.effect} onEffects={panels.toggleEffects} queue={queue} onSeekStep={p.onSeekStep}
-        remaining={p.remaining} onToggleRemaining={p.onToggleRemaining}
+        remaining={p.remaining} onToggleRemaining={p.onToggleRemaining} perf={p.perf} onTogglePerf={p.onTogglePerf}
       />
-      <VcrOsd state={p.osd} time={player.time} chromeVisible={visible} />
-      {p.perf && <PerfReadout lines={perf.lines} />}
+      <VcrOsd state={p.osd} time={player.time} chromeVisible={visible}>
+        {p.perf && <PerfReadout lines={perf.lines} />}
+      </VcrOsd>
       {panels.showInfo && <InfoPanel plan={plan} onClose={panels.closeInfo} />}
       {panels.showEffects && <EffectsPanel fx={fx} onClose={panels.closeEffects} />}
     </>
