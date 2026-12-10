@@ -107,6 +107,16 @@ export interface LibrarySnapshot {
 
 export type LibraryMetaPatch = Pick<LibraryItem, "id" | "durationSec" | "width" | "height" | "probe">;
 
+/** Whole-app resource use for the performance monitor (`perf:metrics`), summed over Electron's processes. */
+export interface PerfMetrics {
+  /** Percent of one core, so it can exceed 100. Measured since the previous request (the first reading is 0). */
+  cpuPercent: number;
+  /** Working set of every process, in MB. */
+  ramMb: number;
+  /** The GPU process's working set in MB; null when there is no GPU process. */
+  gpuRamMb: number | null;
+}
+
 export interface PlayerBridge {
   openDialog(): Promise<OpenResult | null>;
   openDropped(files: File[]): Promise<OpenResult>;
@@ -127,6 +137,8 @@ export interface PlayerBridge {
   reveal(path: string): void;
   /** Asks where to save a PNG. Resolves to the saved path, or null if the user cancelled. */
   saveScreenshot(png: Uint8Array, suggestedName: string): Promise<string | null>;
+  /** App CPU and RAM for the performance monitor. */
+  getPerfMetrics(): Promise<PerfMetrics>;
   setPlaying(playing: boolean): void;
   closeMedia(): void;
   onPlan(cb: (plan: PlaybackPlan) => void): () => void;

@@ -40,6 +40,7 @@ const bridge: PlayerBridge = {
   getExternalSubtitle: (id, off) => ipcRenderer.invoke("subtitle:external", id, off),
   getRecents: () => ipcRenderer.invoke("media:recents"),
   saveScreenshot: (png, name) => ipcRenderer.invoke("screenshot:save", png, name),
+  getPerfMetrics: () => ipcRenderer.invoke("perf:metrics"),
   reveal: (p) => ipcRenderer.send("media:reveal", p),
   setPlaying: (on) => ipcRenderer.send("media:playing", on),
   closeMedia: () => ipcRenderer.send("media:close"),
