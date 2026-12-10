@@ -1,4 +1,6 @@
-/** Pure window maths and text for the performance readout (Shift+D). */
+/** Pure window maths and text for the performance monitor (button or Shift+D). */
+
+import type { PerfMetrics } from "../../shared/types";
 
 export interface RenderSample {
   /** performance.now() when the render finished. */
@@ -81,25 +83,43 @@ export interface PerfView {
   decode: string | null;
   /** Transcode: the source is decoded by ffmpeg on the CPU, so the browser's answer is about the output stream. */
   ffmpegDecodes: boolean;
+  /** Whole-app CPU and RAM from main; null until the first answer. */
+  app: PerfMetrics | null;
+}
+
+/** The monitor's two groups: the at-a-glance numbers, then the render and decode details. */
+export interface PerfLines {
+  /** Label and value pairs, drawn as two aligned columns. */
+  head: Array<[label: string, value: string]>;
+  detail: string[];
 }
 
 const f1 = (n: number) => n.toFixed(1);
 
+const mb = (n: number) => `${Math.round(n)} MB`;
+
 /** One short line per fact (the panel is narrow and uppercase pixel text). */
-export function formatPerfLines(v: PerfView): string[] {
-  const lines: string[] = [];
-  if (!v.effectOn) lines.push("EFFECT OFF");
-  else if (!v.render) lines.push("RENDER  --");
+export function formatPerfLines(v: PerfView): PerfLines {
+  const head: PerfLines["head"] = [
+    ["FPS", v.video ? f1(v.video.presentedFps) : "--"],
+    ["CPU", v.app ? `${Math.round(v.app.cpuPercent)}%` : "--"],
+    ["RAM", v.app ? mb(v.app.ramMb) : "--"],
+  ];
+  if (v.app?.gpuRamMb != null) head.push(["GPU RAM", mb(v.app.gpuRamMb)]);
+
+  const detail: string[] = [];
+  if (!v.effectOn) detail.push("EFFECT OFF");
+  else if (!v.render) detail.push("RENDER --");
   else {
-    lines.push(`RENDER ${f1(v.render.rendersPerSec)}/S`);
-    lines.push(`CPU ${f1(v.render.cpuMeanMs)} P95 ${f1(v.render.cpuP95Ms)} MS`);
-    lines.push(v.render.gpuMeanMs === undefined ? "GPU N/A" : `GPU ${f1(v.render.gpuMeanMs)} MS`);
+    detail.push(`RENDER ${f1(v.render.rendersPerSec)}/S`);
+    // DRAW, not CPU: this is time per render, not the app's CPU share in the head.
+    detail.push(`DRAW ${f1(v.render.cpuMeanMs)} P95 ${f1(v.render.cpuP95Ms)} MS`);
+    detail.push(v.render.gpuMeanMs === undefined ? "DRAW GPU N/A" : `DRAW GPU ${f1(v.render.gpuMeanMs)} MS`);
   }
-  lines.push(v.video ? `VIDEO ${f1(v.video.presentedFps)} FPS` : "VIDEO --");
-  lines.push(v.video ? `DROPPED ${v.video.dropped} (${f1(v.video.droppedPerSec)}/S)` : "DROPPED --");
-  if (v.canvas) lines.push(`CANVAS ${v.canvas}`);
-  lines.push(`MODE ${v.mode.toUpperCase()}`);
-  lines.push(`DECODE ${v.decode ?? "--"}`);
-  if (v.ffmpegDecodes) lines.push("FFMPEG DECODES SRC ON CPU");
-  return lines;
+  detail.push(v.video ? `DROPPED ${v.video.dropped} (${f1(v.video.droppedPerSec)}/S)` : "DROPPED --");
+  if (v.canvas) detail.push(`CANVAS ${v.canvas}`);
+  detail.push(`MODE ${v.mode.toUpperCase()}`);
+  detail.push(`DECODE ${v.decode ?? "--"}`);
+  if (v.ffmpegDecodes) detail.push("FFMPEG DECODES SRC ON CPU");
+  return { head, detail };
 }
