@@ -14,6 +14,7 @@ import { registerExportIpc } from "./export/exportIpc";
 import { registerLibraryIpc } from "./library/libraryIpc";
 import { registerSubtitleIpc } from "./subtitleIpc";
 import { registerScreenshotIpc } from "./screenshot";
+import { registerPerfIpc } from "./perfIpc";
 import { getWindow } from "./window";
 
 function validPath(p: unknown): p is string {
@@ -47,6 +48,7 @@ async function showQueueDialog(): Promise<QueueItem[]> {
 export function registerIpc(): void {
   registerSubtitleIpc();
   registerScreenshotIpc();
+  registerPerfIpc();
   registerLibraryIpc();
   registerJobsIpc();
   registerDownloadIpc();

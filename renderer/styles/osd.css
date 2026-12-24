@@ -1,4 +1,4 @@
-/* Transient VCR OSD: status top-left, tape counter top-right, volume bar bottom-centre. */
+/* Transient VCR OSD: status top-left, tape counter top-right, volume bar bottom-centre; the perf monitor sits under the status row. */
 .osd { position: absolute; inset: 8%; z-index: var(--z-overlay); pointer-events: none; }
 .osd-status, .osd-counter { position: absolute; top: 0; display: flex; align-items: center; gap: var(--sp-2); }
 .osd-chrome .osd-status, .osd-chrome .osd-counter { top: 48px; }
@@ -11,4 +11,16 @@
 .osd-bar i.on { background: var(--osd-fill); }
 .osd-num { min-width: 3ch; text-align: right; }
 .osd-mute { padding: var(--sp-1) var(--sp-2); }
-.perf { position: absolute; top: 56px; right: var(--sp-3); z-index: var(--z-overlay); pointer-events: none; padding: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-1); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Performance monitor: one status row (24 px icon) below the top of the OSD frame, so the status never covers it. */
+.osd { --osd-status-row: 24px; }
+.perf { position: absolute; left: 0; top: calc(var(--osd-status-row) + var(--sp-2)); padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  display: flex; flex-direction: column; gap: var(--sp-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.osd-chrome .perf { top: calc(48px + var(--osd-status-row) + var(--sp-2)); }
+.perf-title { color: var(--osd-ink); }
+.perf-head { display: grid; grid-template-columns: auto auto; column-gap: var(--sp-5); row-gap: var(--sp-2); margin: 0; }
+.perf-row { display: contents; }
+.perf-head dt { color: var(--osd-dim); }
+.perf-head dd { margin: 0; text-align: right; }
+.perf-rule { gap: 0; }
+.perf-detail { display: flex; flex-direction: column; gap: var(--sp-1); }

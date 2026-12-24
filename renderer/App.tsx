@@ -96,7 +96,7 @@ export function App() {
           videoRef={videoRef} captureRef={captureRef} plan={plan} initialTime={initialTime} visible={visible} player={osdControls.player} fullscreen={fs}
           subs={subs} fx={fx} queue={osdControls.queue} osd={osd.state} panels={panels} notify={push} onHome={goHome} onSeekStep={(dir) => (dir < 0 ? commands.seekBack : commands.seekForward)?.()} onVideoError={onVideoError}
           onAudio={(o) => restartAt(player.time, o)} onPip={() => togglePip(videoRef.current, push)}
-          perf={perfOpen} remaining={remaining} onToggleRemaining={toggleRemaining}
+          perf={perfOpen} onTogglePerf={togglePerf} remaining={remaining} onToggleRemaining={toggleRemaining}
         />
       ) : (
         <HomeScreen fx={fx} library={library.snapshot} handlers={homeHandlers} active={!helpOpen} notify={push} />

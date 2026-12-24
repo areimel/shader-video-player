@@ -28,6 +28,9 @@ interface Props {
   queue: PlayQueue;
   remaining: boolean;
   onToggleRemaining: () => void;
+  /** The performance monitor is open (Shift+D does the same as the button). */
+  perf: boolean;
+  onTogglePerf: () => void;
   /** The back/forward step buttons; the app routes these to the seekBack/seekForward commands. */
   onSeekStep: (dir: -1 | 1) => void;
 }
@@ -35,7 +38,7 @@ interface Props {
 const mac = IS_MAC;
 const loopLabel = (loop: string) => `Loop: ${loop} (${formatKey(commandById("cycleLoop").keys![0], mac)})`;
 
-export function Controls({ plan, player: p, visible, fullscreen, subs, onAudio, onFullscreen, onPip, onInfo, effectsActive, onEffects, queue, remaining, onToggleRemaining, onSeekStep }: Props) {
+export function Controls({ plan, player: p, visible, fullscreen, subs, onAudio, onFullscreen, onPip, onInfo, effectsActive, onEffects, queue, remaining, onToggleRemaining, perf, onTogglePerf, onSeekStep }: Props) {
   return (
     <div className={`controls ${visible ? "" : "is-hidden"}`} onDoubleClick={(e) => e.stopPropagation()}>
       <SeekBar time={p.time} duration={p.duration} buffered={p.bufferedEnd} onSeek={p.seek} />
@@ -59,6 +62,7 @@ export function Controls({ plan, player: p, visible, fullscreen, subs, onAudio, 
             buttonText={`${p.rate}X`} options={SPEEDS.map((s) => ({ value: s, label: `${s}X` }))}
           />
           <IconButton icon="effects" label={hint("toggleEffectsPanel", mac)} active={effectsActive} onClick={onEffects} />
+          <IconButton icon="perf" label={hint("togglePerf", mac)} active={perf} onClick={onTogglePerf} />
           <IconButton icon="info" label={hint("info", mac)} onClick={onInfo} />
           <IconButton icon="pip" label={hint("pip", mac)} onClick={onPip} />
           <IconButton icon={fullscreen ? "exitFullscreen" : "fullscreen"} label={hint("fullscreen", mac)} onClick={onFullscreen} />
